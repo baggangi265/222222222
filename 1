@@ -1,0 +1,73 @@
+import streamlit as st
+import google.generativeai as genai
+
+# 페이지 설정
+st.set_page_config(page_title="달콤살벌 연애상담소", page_icon="💌", layout="centered")
+st.title("💌 달콤살벌 연애상담소")
+st.caption("gemini-2.5-flash-lite 모델로 작동하는 스마트한 연애 챗봇입니다.")
+
+# 1. Streamlit Secrets에서 API 키 불러오기 및 설정
+if "GEMINI_API_KEY" in st.secrets:
+    genai.configure(api_key=st.secrets["GEMINI_API_KEY"])
+else:
+    st.error("⚠️ Streamlit Secrets에 'GEMINI_API_KEY'가 설정되지 않았습니다. 대시보드 설정을 확인해주세요.")
+    st.stop()
+
+# 2. 채팅 기록(Session State) 초기화
+if "messages" not in st.session_state:
+    st.session_state.messages = []
+
+# 3. Gemini 챗 세션 초기화 (기록 유지용)
+if "chat_session" not in st.session_state:
+    try:
+        # 연애 상담가로서의 페르소나를 시스템 지침(System Instruction)으로 주입
+        model = genai.GenerativeModel(
+            model_name="gemini-2.5-flash-lite",
+            system_instruction=(
+                "당신은 공감 능력이 뛰어나고 위트 있는 전문 연애 상담가입니다. "
+                "사용자의 연애 고민을 경청하고, 따뜻하게 위로하면서도 때로는 뼈 때리는 현실적인 조언을 해주세요. "
+                "이모지를 적절히 섞어 친근한 어조(반말과 존댓말 중 친근한 존댓말 선호)로 답변해주세요."
+            )
+        )
+        # 기존 대화가 있다면 세션에 연결 (Streamlit 기록 형식 -> Gemini 형식 변환)
+        history = []
+        for msg in st.session_state.messages:
+            role = "user" if msg["role"] == "user" else "model"
+            history.append({"role": role, "parts": [msg["content"]]})
+            
+        st.session_state.chat_session = model.start_chat(history=history)
+    except Exception as e:
+        st.error(f"모델 초기화 중 오류가 발생했습니다: {e}")
+        st.stop()
+
+# 4. 저장된 이전 대화 출력
+for message in st.session_state.messages:
+    with st.chat_message(message["role"]):
+        st.markdown(message["content"])
+
+# 5. 사용자 입력 처리
+if user_input := st.chat_input("연애 고민을 편하게 털어놓으세요..."):
+    # 화면에 사용자 메시지 표시 및 저장
+    with st.chat_message("user"):
+        st.markdown(user_input)
+    st.session_state.messages.append({"role": "user", "content": user_input})
+
+    # AI 답변 생성 및 오류 처리
+    with st.chat_message("assistant"):
+        message_placeholder = st.empty()
+        with st.spinner("고민을 분석하는 중..."):
+            try:
+                # Gemini API 호출
+                response = st.session_state.chat_session.send_message(user_input)
+                ai_response = response.text
+                
+                # 화면에 답변 표시 및 저장
+                message_placeholder.markdown(ai_response)
+                st.session_state.messages.append({"role": "assistant", "content": ai_response})
+                
+            except Exception as e:
+                # API 호출 오류 예외 처리
+                error_msg = f"죄송합니다. 답변을 생성하는 중에 오류가 발생했습니다. (오류 내용: {e})"
+                message_placeholder.error(error_msg)
+ streamlit>=1.30.0
+google-generativeai>=0.8.0
